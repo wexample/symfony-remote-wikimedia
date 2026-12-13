@@ -154,10 +154,14 @@ class CommonsClient implements RemoteInterface
             ? preg_replace('/\s+/u', ' ', $value)
             : null;
 
+        // A drawing's thumbnail is its rendering, whatever its width: the
+        // drawing itself is no picture a library can make smaller.
+        $rendered = 'image/svg+xml' === ($info['mime'] ?? null);
+
         return new CommonsFile(
             $name,
             $this->withoutTracking($info['url']),
-            isset($info['thumburl']) && ($info['thumbwidth'] ?? 0) < ($info['width'] ?? 0) ? $this->withoutTracking($info['thumburl']) : null,
+            isset($info['thumburl']) && ($rendered || ($info['thumbwidth'] ?? 0) < ($info['width'] ?? 0)) ? $this->withoutTracking($info['thumburl']) : null,
             (int) ($info['width'] ?? 0),
             (int) ($info['height'] ?? 0),
             (string) ($info['mime'] ?? 'application/octet-stream'),

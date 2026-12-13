@@ -69,6 +69,25 @@ class CommonsClientTest extends TestCase
         $this->assertSame('User-Agent: tests/1.0', $requests[0][1]);
     }
 
+    public function testADrawingComesAsItsRenderingWhateverItsWidth(): void
+    {
+        $answer = new MockResponse(json_encode(['query' => ['pages' => [
+            ['ns' => 6, 'title' => 'File:Logo.svg', 'imageinfo' => [[
+                'width' => 200,
+                'height' => 100,
+                'thumburl' => 'https://upload.example/thumb/Logo.svg/480px-Logo.svg.png',
+                'thumbwidth' => 480,
+                'url' => 'https://upload.example/Logo.svg',
+                'descriptionurl' => 'https://commons.wikimedia.org/wiki/File:Logo.svg',
+                'mime' => 'image/svg+xml',
+            ]]],
+        ]]]));
+
+        $file = $this->client(new MockHttpClient($answer))->getFiles(['Logo.svg'], 480)['Logo.svg'];
+
+        $this->assertSame('https://upload.example/thumb/Logo.svg/480px-Logo.svg.png', $file->thumbnailUrl);
+    }
+
     public function testFiftyFilesAtMostARequest(): void
     {
         $count = 0;

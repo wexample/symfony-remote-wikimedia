@@ -11,7 +11,7 @@ final readonly class CommonsFile
     /**
      * @param string      $name           its name, without the `File:` namespace: `Emmanuel Macron (cropped).jpg`
      * @param string      $url            the original
-     * @param string|null $thumbnailUrl   at the width asked for, when the file is wider; null otherwise
+     * @param string|null $thumbnailUrl   at the width asked for, when the file is wider — a drawing's always, its rendering —; null otherwise
      * @param string      $descriptionUrl its page, the source to credit
      * @param string|null $author         as plain text, the markup Commons gives it in removed
      * @param string|null $license        its short name: `CC BY 2.0`, `Public domain`
