@@ -2,13 +2,12 @@
 
 namespace Wexample\SymfonyRemoteWikimedia\Service;
 
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
-use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Class\RemoteStatus;
 use Wexample\PhpRemote\Exception\RemoteException;
-use Wexample\PhpRemote\Interface\RemoteInterface;
+use Wexample\SymfonyRemote\Class\AbstractHttpRemote;
 use Wexample\SymfonyRemoteWikimedia\Class\CommonsFile;
 
 /**
@@ -16,11 +15,11 @@ use Wexample\SymfonyRemoteWikimedia\Class\CommonsFile;
  * it answers at once — and their download.
  *
  * Wikimedia turns away clients that do not say who they are: every request carries
- * the configured user agent. A request failing is tried again a few times — after
- * the delay Wikimedia asks for when it limits the rate —, then raised as a
- * RemoteException.
+ * the configured user agent. A request failing is tried again as the options say —
+ * after the delay Wikimedia asks for when it limits the rate (`Retry-After`) —,
+ * then raised as a RemoteException.
  */
-class CommonsClient implements RemoteInterface
+class CommonsClient extends AbstractHttpRemote
 {
     public const string KEY = 'wikimedia_commons';
 
@@ -30,13 +29,12 @@ class CommonsClient implements RemoteInterface
     private const int BATCH = 50;
 
     public function __construct(
-        private readonly HttpClientInterface $httpClient,
-        private readonly Filesystem $filesystem,
-        private readonly string $userAgent,
+        HttpClientInterface $httpClient,
+        string $userAgent,
         private readonly string $apiUrl = self::DEFAULT_API_URL,
-        private readonly int $attempts = 3,
-        private readonly int $retryDelay = 5,
+        ClientOptions $options = new ClientOptions(timeout: 60, retries: 2, retryDelay: 5),
     ) {
+        parent::__construct($httpClient, $options, ['User-Agent' => $userAgent]);
     }
 
     public function getKey(): string
@@ -49,9 +47,9 @@ class CommonsClient implements RemoteInterface
         return 'Wikimedia Commons';
     }
 
-    public function checkStatus(): RemoteStatus
+    protected function probe(): RemoteStatus
     {
-        $this->request(['action' => 'query', 'meta' => 'siteinfo']);
+        $this->query(['action' => 'query', 'meta' => 'siteinfo']);
 
         return RemoteStatus::up();
     }
@@ -77,7 +75,7 @@ class CommonsClient implements RemoteInterface
         $files = [];
 
         foreach (array_chunk(array_values(array_unique($names)), self::BATCH) as $batch) {
-            $answer = $this->request([
+            $answer = $this->query([
                 'action' => 'query',
                 'titles' => implode('|', array_map(static fn (string $name): string => 'File:'.$name, $batch)),
                 'prop' => 'imageinfo',
@@ -110,36 +108,14 @@ class CommonsClient implements RemoteInterface
     }
 
     /**
-     * Streamed to $path.
+     * Streamed to $path, as any remote downloads: written aside, then moved in place.
      */
     public function download(
         string $url,
-        string $path
+        string $path,
+        array $options = []
     ): void {
-        $this->filesystem->mkdir(dirname($path));
-
-        for ($attempt = 1; ; ++$attempt) {
-            try {
-                $response = $this->httpClient->request('GET', $url, ['headers' => ['User-Agent' => $this->userAgent], 'timeout' => 60]);
-                $file = fopen($path, 'w');
-
-                foreach ($this->httpClient->stream($response) as $chunk) {
-                    fwrite($file, $chunk->getContent());
-                }
-
-                fclose($file);
-
-                return;
-            } catch (ExceptionInterface $exception) {
-                $this->filesystem->remove($path);
-
-                if ($attempt >= $this->attempts) {
-                    throw new RemoteException(self::KEY, sprintf('Unable to download "%s": %s', $url, $exception->getMessage()), $exception);
-                }
-
-                sleep($this->getRetryDelay($exception, $attempt));
-            }
-        }
+        parent::download($url, $path, $options);
     }
 
     /**
@@ -185,45 +161,19 @@ class CommonsClient implements RemoteInterface
      *
      * @return array<string, mixed>
      */
-    private function request(array $query): array
+    private function query(array $query): array
     {
-        for ($attempt = 1; ; ++$attempt) {
-            try {
-                $answer = $this->httpClient->request('GET', $this->apiUrl, [
-                    'query' => $query + ['format' => 'json', 'formatversion' => 2],
-                    'headers' => ['User-Agent' => $this->userAgent],
-                    'timeout' => 60,
-                ])->toArray();
+        return $this->request('GET', $this->apiUrl, [
+            'query' => $query + ['format' => 'json', 'formatversion' => 2],
+        ], static function (ResponseInterface $response): array {
+            $answer = $response->toArray();
 
-                if (isset($answer['error'])) {
-                    throw new RemoteException(self::KEY, sprintf('Commons answered an error: %s', $answer['error']['info'] ?? $answer['error']['code'] ?? 'unknown'));
-                }
-
-                return $answer;
-            } catch (ExceptionInterface|RemoteException $exception) {
-                if ($attempt >= $this->attempts) {
-                    throw $exception instanceof RemoteException ? $exception : new RemoteException(self::KEY, $exception->getMessage(), $exception);
-                }
-
-                sleep($this->getRetryDelay($exception, $attempt));
+            // Under HTTP 200: a limited rate, a lagging replica, as well as a question it does not read.
+            if (isset($answer['error'])) {
+                throw new RemoteException(self::KEY, sprintf('Commons answered an error: %s', $answer['error']['info'] ?? $answer['error']['code'] ?? 'unknown'));
             }
-        }
-    }
 
-    /**
-     * How long to wait before asking again: what Wikimedia says when it limits the
-     * rate (429, `Retry-After`), a minute at most; the configured delay otherwise.
-     */
-    private function getRetryDelay(
-        ExceptionInterface|RemoteException $exception,
-        int $attempt
-    ): int {
-        if ($exception instanceof HttpExceptionInterface && 429 === $exception->getResponse()->getStatusCode()) {
-            $retryAfter = $exception->getResponse()->getHeaders(false)['retry-after'][0] ?? null;
-
-            return min(60, is_numeric($retryAfter) ? (int) $retryAfter : $attempt * max(1, $this->retryDelay) * 3);
-        }
-
-        return $attempt * $this->retryDelay;
+            return $answer;
+        });
     }
 }

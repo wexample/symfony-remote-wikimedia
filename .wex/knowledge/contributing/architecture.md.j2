@@ -2,7 +2,7 @@
 
 Under `Wexample\SymfonyRemoteWikimedia\` (PSR-4 on `src/`):
 
-- {{ path("src/Service/CommonsClient.php") }}, the remote: `getFiles()` asks the API's `imageinfo` (`url|size|mime|extmetadata`, the thumbnail through `iiurlwidth`) by batches of fifty titles, the API's limit, and finds each answer back under the name asked for through the API's `normalized` list. The author and the license come from `extmetadata` (`Artist`, `LicenseShortName`, `LicenseUrl`), HTML stripped. `download()` streams a file to disk. Every request carries the configured user agent; transport errors, error statuses and an API `error` are tried again — after the `Retry-After` Wikimedia sends with a 429, a minute at most —, then raised as `RemoteException`.
+- {{ path("src/Service/CommonsClient.php") }}, the remote: `getFiles()` asks the API's `imageinfo` (`url|size|mime|extmetadata`, the thumbnail through `iiurlwidth`) by batches of fifty titles, the API's limit, and finds each answer back under the name asked for through the API's `normalized` list. The author and the license come from `extmetadata` (`Artist`, `LicenseShortName`, `LicenseUrl`), HTML stripped. `download()` streams a file to disk, written aside then moved in place. Every request leaves through symfony-remote's `AbstractHttpRemote` with the configured user agent; transport errors, error statuses that may not last and an API `error` are tried again as the `options` say — after the `Retry-After` Wikimedia sends with a 429, a minute at most —, then raised as `RemoteException`.
 - {{ path("src/Class/CommonsFile.php") }}, the readonly value of a file.
 
 ### Tests

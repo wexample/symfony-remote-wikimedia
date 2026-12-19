@@ -32,6 +32,5 @@ wexample_symfony_remote_wikimedia:
   user_agent: 'my-app/1.0'
   commons:
     api_url: 'https://commons.wikimedia.org/w/api.php'
-    attempts: 3
-    retry_delay: 5      # seconds, times the attempt number
+    options: { timeout: 60, retries: 2, retry_delay: 5 }    # php-api ClientOptions, in seconds
 ```

@@ -3,17 +3,39 @@
 namespace Wexample\SymfonyRemoteWikimedia\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Wexample\PhpApi\Common\ClientOptions;
 use Wexample\PhpRemote\Exception\RemoteException;
+use Wexample\SymfonyRemote\Tests\Traits\TestCase\RemoteTestCaseTrait;
+use Wexample\SymfonyRemoteWikimedia\DependencyInjection\WexampleSymfonyRemoteWikimediaExtension;
 use Wexample\SymfonyRemoteWikimedia\Service\CommonsClient;
 
 class CommonsClientTest extends TestCase
 {
-    private function client(MockHttpClient $httpClient): CommonsClient
+    use RemoteTestCaseTrait;
+
+    private function client(HttpClientInterface $httpClient): CommonsClient
     {
-        return new CommonsClient($httpClient, new Filesystem(), 'tests/1.0', 'https://commons.example/w/api.php', 2, 0);
+        return new CommonsClient($httpClient, 'tests/1.0', 'https://commons.example/w/api.php', new ClientOptions(retries: 1, retryDelay: 0));
+    }
+
+    public function testItFollowsTheNormOfTheRemotes(): void
+    {
+        $this->assertRemoteIsNamed($this->client(new MockHttpClient([])));
+        $this->assertRemoteChecksOnce($this->client(...));
+    }
+
+    public function testTheExtensionBuildsItFromTheBundlesConfiguration(): void
+    {
+        $client = $this->buildRemoteService(new WexampleSymfonyRemoteWikimediaExtension(), CommonsClient::class, ['user_agent' => 'app/2.0', 'commons' => ['options' => ['retries' => 0]]]);
+
+        $this->assertEquals(new ClientOptions(timeout: 60, retries: 0, retryDelay: 5), (new ReflectionProperty($client, 'options'))->getValue($client));
+        $this->assertSame(['User-Agent' => 'app/2.0'], (new ReflectionProperty($client, 'headers'))->getValue($client));
+        $this->assertSame(CommonsClient::DEFAULT_API_URL, (new ReflectionProperty($client, 'apiUrl'))->getValue($client));
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Wexample\SymfonyRemoteWikimedia\DependencyInjection;
 
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
+use Wexample\SymfonyRemote\Helper\ClientOptionsConfigHelper;
 use Wexample\SymfonyRemoteWikimedia\Service\CommonsClient;
 
 class Configuration implements ConfigurationInterface
@@ -22,9 +23,8 @@ class Configuration implements ConfigurationInterface
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->scalarNode('api_url')->defaultValue(CommonsClient::DEFAULT_API_URL)->end()
-                        ->integerNode('attempts')->defaultValue(3)->min(1)->end()
-                        ->integerNode('retry_delay')->defaultValue(5)->min(0)->info('Seconds before the next attempt, times the attempt number.')->end()
                     ->end()
+                    ->append(ClientOptionsConfigHelper::createNode(timeout: 60, retries: 2, retryDelay: 5))
                 ->end()
             ->end();
 
