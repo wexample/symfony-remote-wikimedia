@@ -134,6 +134,10 @@ class CommonsClient extends AbstractHttpRemote
         // drawing itself is no picture a library can make smaller.
         $rendered = 'image/svg+xml' === ($info['mime'] ?? null);
 
+        // Text anyone may write on the file's page, which a credit prints as a link: kept only when it is the
+        // address of a page, not a `javascript:` one the link would run.
+        $licenseUrl = $text('LicenseUrl');
+
         return new CommonsFile(
             $name,
             $this->withoutTracking($info['url']),
@@ -144,7 +148,7 @@ class CommonsClient extends AbstractHttpRemote
             $info['descriptionurl'],
             $text('Artist'),
             $text('LicenseShortName'),
-            $text('LicenseUrl'),
+            null !== $licenseUrl && 1 === preg_match('#^(https?:)?//#i', $licenseUrl) ? $licenseUrl : null,
         );
     }
 

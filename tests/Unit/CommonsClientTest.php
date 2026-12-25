@@ -91,6 +91,29 @@ class CommonsClientTest extends TestCase
         $this->assertSame('User-Agent: tests/1.0', $requests[0][1]);
     }
 
+    public function testALicenseAddressThatIsNoWebAddressIsNotGiven(): void
+    {
+        $file = fn (string $licenseUrl) => $this->client(new MockHttpClient(new MockResponse(json_encode(['query' => ['pages' => [
+            ['ns' => 6, 'title' => 'File:A.jpg', 'imageinfo' => [[
+                'width' => 10,
+                'height' => 10,
+                'url' => 'https://upload.example/A.jpg',
+                'descriptionurl' => 'https://commons.wikimedia.org/wiki/File:A.jpg',
+                'mime' => 'image/jpeg',
+                'extmetadata' => ['LicenseShortName' => ['value' => 'CC BY 2.0'], 'LicenseUrl' => ['value' => $licenseUrl]],
+            ]]],
+        ]]]))))->getFiles(['A.jpg'], 480)['A.jpg'];
+
+        // Text anyone may write on the file's page: the link of a credit made of it would run it.
+        $this->assertNull($file('javascript:alert(document.cookie)')->licenseUrl);
+        $this->assertNull($file(' JavaScript:alert(1)')->licenseUrl);
+        $this->assertNull($file('data:text/html;base64,PHNjcmlwdD4=')->licenseUrl);
+        $this->assertSame('CC BY 2.0', $file('javascript:alert(1)')->license);
+
+        $this->assertSame('http://creativecommons.org/licenses/by-sa/3.0/', $file('http://creativecommons.org/licenses/by-sa/3.0/')->licenseUrl);
+        $this->assertSame('//creativecommons.org/publicdomain/zero/1.0/', $file('//creativecommons.org/publicdomain/zero/1.0/')->licenseUrl);
+    }
+
     public function testADrawingComesAsItsRenderingWhateverItsWidth(): void
     {
         $answer = new MockResponse(json_encode(['query' => ['pages' => [
