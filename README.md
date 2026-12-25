@@ -1,6 +1,6 @@
 # symfony-remote-wikimedia
 
-Version: 3.0.1
+Version: 3.1.0
 
 Wikimedia Commons as a symfony-remote: what a file is — its address, a thumbnail, its author and license — and its download
 
